@@ -7,14 +7,24 @@ Usage:
     python -m app.ingest https://example.com/page1 https://example.com/page2 https://lilianweng.github.io/posts/2023-06-23-agent/
 """
 
+# load_dotenv() must run before importing langchain_community (it reads USER_AGENT at
+# import time), so the imports below intentionally follow it — silence E402 file-wide.
+# ruff: noqa: E402
+
 import argparse
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 import bs4
 import structlog
-from dotenv import load_dotenv
 from langchain_community.document_loaders import WebBaseLoader
-from langchain_openai import OpenAIEmbeddings
-from langchain_qdrant import FastEmbedSparse, QdrantVectorStore, RetrievalMode
+from langchain_qdrant import (
+    FastEmbedSparse,
+    QdrantVectorStore,
+    RetrievalMode,
+)
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
@@ -27,23 +37,19 @@ from qdrant_client.models import (
 try:
     from .config import (
         COLLECTION_NAME,
-        OPENAI_EMBEDDING_MODEL,
         FAST_EMBED_SPARSE,
         QDRANT_URL,
-        get_embedding_dimensions,
     )
+    from .llm import make_embeddings
     from .logging_config import configure_logging
 except ImportError:
-    from config import (  # noqa: E402
+    from config import (
         COLLECTION_NAME,
-        OPENAI_EMBEDDING_MODEL,
         FAST_EMBED_SPARSE,
         QDRANT_URL,
-        get_embedding_dimensions,
     )
-    from logging_config import configure_logging  # noqa: E402
-
-load_dotenv()
+    from llm import make_embeddings
+    from logging_config import configure_logging
 
 logger = structlog.get_logger(__name__)
 
@@ -65,11 +71,14 @@ def _load_url(url: str) -> list:
 def ingest(urls: list[str]) -> None:
     client = QdrantClient(url=QDRANT_URL)
 
+    embeddings = make_embeddings()
+    sparse_embeddings = FastEmbedSparse(model_name=FAST_EMBED_SPARSE)
+    dims = len(embeddings.embed_query("dimension probe"))
+
     if client.collection_exists(COLLECTION_NAME):
         logger.info("ingest.collection_drop", collection=COLLECTION_NAME)
         client.delete_collection(COLLECTION_NAME)
 
-    dims = get_embedding_dimensions()
     client.create_collection(
         collection_name=COLLECTION_NAME,
         vectors_config={
@@ -82,9 +91,6 @@ def ingest(urls: list[str]) -> None:
     logger.info(
         "ingest.collection_created", collection=COLLECTION_NAME, dimensions=dims
     )
-
-    embeddings = OpenAIEmbeddings(model=OPENAI_EMBEDDING_MODEL)
-    sparse_embeddings = FastEmbedSparse(model_name=FAST_EMBED_SPARSE)
 
     vectorstore = QdrantVectorStore(
         client=client,

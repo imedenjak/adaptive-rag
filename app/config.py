@@ -17,16 +17,8 @@ OPENAI_QUERY_MODEL = os.getenv("OPENAI_QUERY_MODEL", OPENAI_CHAT_MODEL)
 OPENAI_EMBEDDING_MODEL = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
 FAST_EMBED_SPARSE = os.getenv("FAST_EMBED_SPARSE", "Qdrant/bm25")
 
-_KNOWN_EMBEDDING_DIMENSIONS = {
-    "text-embedding-ada-002": 1536,
-    "text-embedding-3-small": 1536,
-    "text-embedding-3-large": 3072,
-}
-
-
-def get_embedding_dimensions() -> int:
-    override = os.getenv("OPENAI_EMBEDDING_DIMENSIONS")
-    if override:
-        return int(override)
-
-    return _KNOWN_EMBEDDING_DIMENSIONS.get(OPENAI_EMBEDDING_MODEL, 1536)
+USE_OLLAMA = os.getenv("USE_OLLAMA", "false").strip().lower() == "true"
+OLLAMA_CHAT_MODEL = os.getenv("OLLAMA_CHAT_MODEL", "qwen3:8b")
+OLLAMA_EMBEDDING_MODEL = os.getenv("OLLAMA_EMBEDDING_MODEL", "qwen3-embedding")
+# localhost for local runs; the Dockerised "app" service overrides this to host.docker.internal
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")

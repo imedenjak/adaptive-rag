@@ -2,12 +2,11 @@ from typing import List, TypedDict
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
 import structlog
 
-from .config import OPENAI_CHAT_MODEL
+from .llm import make_chat_llm
 from .rag import build_retrieval_chain
 
 logger = structlog.get_logger(__name__)
@@ -26,7 +25,7 @@ class AgentState(TypedDict):
 
 
 # ------------------------- LLM ---------------------------------------------------------------------------
-llm = ChatOpenAI(model=OPENAI_CHAT_MODEL, temperature=0)
+llm = make_chat_llm(temperature=0)
 
 # Build once
 retrieval_chain = build_retrieval_chain()

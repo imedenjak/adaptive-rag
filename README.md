@@ -10,7 +10,8 @@ The agent generates multiple query variants, retrieves documents using hybrid se
 - **LangChain** — RAG pipeline orchestration
 - **Qdrant** — persistent vector store with hybrid search (dense + sparse)
 - **FastEmbed** — local sparse (BM25) embeddings for keyword matching
-- **OpenAI** — configurable embeddings and chat models
+- **OpenAI** — configurable embeddings and chat models (default provider)
+- **Ollama** — optional local provider for chat + embeddings (set `USE_OLLAMA=true`)
 - **Streamlit** — chat UI
 - **LangSmith** — tracing and observability
 - **Docker** — containerization
@@ -26,6 +27,7 @@ adaptive_rag/
 │   ├── config.py           # env-based configuration
 │   ├── check.py            # verify Qdrant collection vector config
 │   ├── ingest.py           # build Qdrant index (run once)
+│   ├── llm.py              # provider factories — OpenAI or Ollama chat/embeddings
 │   ├── logging_config.py   # structured logging (dev/json)
 │   ├── rag.py              # multi-query + hybrid search + reciprocal rank fusion
 │   └── streamlit_app.py    # Streamlit chat UI
@@ -55,8 +57,8 @@ adaptive_rag/
 │      ▼                                                              │
 │  RecursiveCharacterTextSplitter (400 tokens, 50 overlap)            │
 │      │                                                              │
-│      ├──► OpenAI text-embedding-3-small  → dense vectors (1536d)    │
-│      └──► FastEmbed BM25                 → sparse vectors           │
+│      ├──► Embedding model (OpenAI or Ollama) → dense vectors        │
+│      └──► FastEmbed BM25                      → sparse vectors      │
 │                          │                                          │
 │                          ▼                                          │
 │                   Qdrant Collection                                 │
@@ -121,7 +123,7 @@ adaptive_rag/
 
 - Python 3.12
 - Docker Desktop
-- OpenAI API key
+- OpenAI API key — or a running [Ollama](https://ollama.com) server if you set `USE_OLLAMA=true`
 - LangSmith API key (optional, for tracing)
 
 ## Getting Started
@@ -148,7 +150,7 @@ uv sync
 docker compose up qdrant -d
 
 # Build the vector index (run once, or after changing sources/models)
-python -m app.ingest
+python -m app.ingest https://lilianweng.github.io/posts/2023-06-23-agent/
 ```
 
 ### 4. Run locally
@@ -166,7 +168,7 @@ Open `http://localhost:8501`.
 docker compose up --build -d
 
 # Ingest documents into the running container
-docker compose exec app python -m app.ingest
+docker compose exec app python -m app.ingest https://lilianweng.github.io/posts/2023-06-23-agent/
 
 # View logs
 docker compose logs -f app
@@ -187,12 +189,13 @@ Open: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`
 
 | Variable                     | Required | Default                  | Description                                          |
 |------------------------------|----------|--------------------------|------------------------------------------------------|
-| `OPENAI_API_KEY`             | Yes      | —                        | OpenAI API key                                       |
+| `OPENAI_API_KEY`             | Yes¹     | —                        | OpenAI API key (not needed when `USE_OLLAMA=true`)   |
 | `OPENAI_CHAT_MODEL`          | No       | `gpt-4o-mini`            | Model for generation, grading, and rewriting         |
 | `OPENAI_QUERY_MODEL`         | No       | same as chat model       | Model for generating query variants                  |
 | `OPENAI_EMBEDDING_MODEL`     | No       | `text-embedding-3-small` | Embedding model                                      |
-| `OPENAI_EMBEDDING_DIMENSIONS`| No       | auto-detected            | Override vector size for custom embedding models     |
 | `FAST_EMBED_SPARSE`          | No       | `Qdrant/bm25`            | FastEmbed sparse model for keyword matching          |
+| `USER_AGENT`                 | No       | —                        | User-Agent string used by the document loader during ingest |
+| `HF_TOKEN`                   | No       | —                        | Hugging Face token (only for gated/private FastEmbed models) |
 | `QDRANT_URL`                 | No       | `http://localhost:6333`  | Qdrant server URL                                    |
 | `QDRANT_COLLECTION_NAME`     | No       | `rag_docs`               | Qdrant collection name                               |
 | `LANGCHAIN_TRACING_V2`       | No       | `false`                  | Enable LangSmith tracing                             |
@@ -200,6 +203,35 @@ Open: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`
 | `LANGCHAIN_PROJECT`          | No       | —                        | LangSmith project name                               |
 | `DATABASE_URL`               | No       | `postgresql://rag:rag@localhost:5432/chat` | PostgreSQL connection string for chat history |
 | `APP_PASSWORD`               | No       | —                        | Password gate for the Streamlit UI (unset = no auth) |
+| `USE_OLLAMA`                 | No       | `false`                  | Use a local Ollama server for chat + embeddings instead of OpenAI |
+| `OLLAMA_CHAT_MODEL`          | No       | `qwen3:8b`               | Ollama model for generation, grading, rewriting, query variants |
+| `OLLAMA_EMBEDDING_MODEL`     | No       | `qwen3-embedding`        | Ollama embedding model (vector size auto-detected at ingest time) |
+| `OLLAMA_BASE_URL`            | No       | `http://localhost:11434` | Ollama server URL (docker-compose overrides to `host.docker.internal` for the app container) |
+
+¹ Required only when using OpenAI (the default). With `USE_OLLAMA=true` no OpenAI key is needed.
+
+## Using Ollama instead of OpenAI
+
+Set `USE_OLLAMA=true` to run chat (generation, grading, rewriting, query variants) and embeddings against a local [Ollama](https://ollama.com) server instead of OpenAI. The provider is selected in [app/llm.py](app/llm.py) — the rest of the pipeline is unchanged.
+
+```bash
+# Pull the models you want to use
+ollama pull qwen3:8b
+ollama pull qwen3-embedding
+
+# In .env
+USE_OLLAMA=true
+OLLAMA_CHAT_MODEL=qwen3:8b
+OLLAMA_EMBEDDING_MODEL=qwen3-embedding
+OLLAMA_BASE_URL=http://localhost:11434   # docker-compose overrides this to host.docker.internal
+
+# Re-ingest so the Qdrant collection matches the new embedding model's vector size
+python -m app.ingest https://lilianweng.github.io/posts/2023-06-23-agent/
+```
+
+The embedding vector size is detected automatically at ingest time, so switching between OpenAI and Ollama (or between embedding models) only requires re-running ingest — no manual dimension config.
+
+When running via Docker Compose, the `app` container reaches an Ollama server on the Docker host through `host.docker.internal` (configured in `docker-compose.yml`).
 
 ## RAGAS Evaluation
 
@@ -256,8 +288,8 @@ docker compose exec postgres psql -U rag -d chat -c "SELECT * FROM messages;"
 
 ## Notes
 
-- Re-run `docker compose exec app python -m app.ingest <url>` after changing source URLs, chunk settings, or embedding model.
-- Switching embedding models requires deleting the Qdrant collection first — vector dimensions must match.
+- Re-run `docker compose exec app python -m app.ingest <url>` after changing source URLs, chunk settings, the embedding model, or the provider (`USE_OLLAMA`).
+- Each ingest run drops and recreates the Qdrant collection, sizing it to the embedding model's vector dimension (auto-detected), so switching embedding models just works.
 - Run `python app/check.py` to verify the Qdrant collection has both dense and sparse vectors configured correctly.
 - `@st.cache_resource` ensures the agent graph is built once per Streamlit session.
 - Use `docker compose down -v` to also remove the `postgres_data` volume (deletes all chat history).

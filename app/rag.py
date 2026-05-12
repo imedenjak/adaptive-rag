@@ -1,20 +1,17 @@
 import structlog
 from langchain_qdrant import FastEmbedSparse, QdrantVectorStore, RetrievalMode
 from langchain_core.output_parsers import StrOutputParser
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-
-# from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_core.prompts import ChatPromptTemplate
 from qdrant_client import QdrantClient
 
 from langchain_core.load import dumps, loads
 from .config import (
     COLLECTION_NAME,
-    OPENAI_EMBEDDING_MODEL,
     FAST_EMBED_SPARSE,
     OPENAI_QUERY_MODEL,
     QDRANT_URL,
 )
+from .llm import make_chat_llm, make_embeddings
 
 logger = structlog.get_logger(__name__)
 
@@ -55,7 +52,7 @@ def build_retrieval_chain():
     )
     client = QdrantClient(url=QDRANT_URL)
 
-    embeddings = OpenAIEmbeddings(model=OPENAI_EMBEDDING_MODEL)
+    embeddings = make_embeddings()
     sparse_embeddings = FastEmbedSparse(model_name=FAST_EMBED_SPARSE)
 
     vectorstore = QdrantVectorStore(
@@ -80,7 +77,7 @@ Provide these alternative questions separated by newlines. Original question: {q
 
     generate_queries = (
         prompt_perspective
-        | ChatOpenAI(model=OPENAI_QUERY_MODEL, temperature=0)
+        | make_chat_llm(openai_model=OPENAI_QUERY_MODEL, temperature=0)
         | StrOutputParser()
         | (lambda x: x.split("\n"))
     )

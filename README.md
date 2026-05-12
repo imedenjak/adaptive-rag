@@ -254,14 +254,14 @@ docker compose exec app python -m eval.evaluate
 
 Results are printed to stdout and saved to `eval/results.json`.
 
-**Latest results** (13-question test set, `gpt-4o-mini`, `text-embedding-3-small`):
+**Latest results** (13-question test set):
 
-| Metric            | Score |
-|-------------------|-------|
-| Answer Relevancy  | 0.92  |
-| Faithfulness      | 0.95  |
-| Context Precision | 0.95  |
-| Context Recall    | 0.97  |
+| Metric            | OpenAI (`gpt-4o-mini` / `text-embedding-3-small`) | Ollama (`qwen3:8b` / `qwen3-embedding`) |
+|-------------------|:--:|:--:|
+| Answer Relevancy  | 0.92 | 0.97 |
+| Faithfulness      | 0.95 | 0.95 |
+| Context Precision | 0.95 | 0.99 |
+| Context Recall    | 0.97 | 0.95 |
 
 **Interpreting scores** (all metrics are 0–1):
 - `≥ 0.8` — good

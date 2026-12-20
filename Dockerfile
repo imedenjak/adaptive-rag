@@ -5,7 +5,9 @@ WORKDIR /app
 ENV PYTHONPATH=/app
 
 COPY pyproject.toml .
-RUN pip install --no-cache-dir .
+# Optional extras, e.g. EXTRAS="[debug]" (see docker-compose.debug.yml)
+ARG EXTRAS=""
+RUN pip install --no-cache-dir ".${EXTRAS}"
 
 COPY . .
 

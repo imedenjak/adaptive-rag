@@ -40,6 +40,7 @@ adaptive_rag/
 ├── langgraph.json          # LangGraph Studio config
 ├── Dockerfile
 ├── docker-compose.yml
+├── docker-compose.debug.yml # optional override: run the app under debugpy
 └── README.md
 ```
 
@@ -176,6 +177,16 @@ docker compose logs -f app
 
 Open `http://localhost:8501`.
 
+### Debugging in the container (optional)
+
+`docker-compose.debug.yml` builds the image with the `debug` extra (`debugpy`, not installed otherwise) and starts Streamlit under debugpy on port `5678`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up --build -d
+```
+
+The app **blocks at startup until a debugger attaches** (`--wait-for-client`), so attach from VS Code (Python: Remote Attach, host `localhost`, port `5678`) before opening the UI.
+
 ## LangGraph Studio (browser)
 
 ```bash
@@ -201,7 +212,7 @@ Open: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`
 | `LANGCHAIN_TRACING_V2`       | No       | `false`                  | Enable LangSmith tracing                             |
 | `LANGCHAIN_API_KEY`          | No       | —                        | LangSmith API key                                    |
 | `LANGCHAIN_PROJECT`          | No       | —                        | LangSmith project name                               |
-| `DATABASE_URL`               | No       | `postgresql://rag:rag@localhost:5432/chat` | PostgreSQL connection string for chat history |
+| `DATABASE_URL`               | No       | `postgresql://rag:rag@localhost:5432/chat` | PostgreSQL connection string for chat history. `docker compose` maps Postgres to host port `5433` (to avoid clashing with a local Postgres install) and sets this automatically for the containerised `app` service — for a **local** `streamlit run` against that same container, override it to use port `5433` |
 | `APP_PASSWORD`               | No       | —                        | Password gate for the Streamlit UI (unset = no auth) |
 | `USE_OLLAMA`                 | No       | `false`                  | Use a local Ollama server for chat + embeddings instead of OpenAI |
 | `OLLAMA_CHAT_MODEL`          | No       | `qwen3:8b`               | Ollama model for generation, grading, rewriting, query variants |
@@ -289,6 +300,8 @@ docker compose exec postgres psql -U rag -d chat -c "SELECT * FROM messages;"
 ## Notes
 
 - Re-run `docker compose exec app python -m app.ingest <url>` after changing source URLs, chunk settings, the embedding model, or the provider (`USE_OLLAMA`).
+- Each chunk is indexed with a deterministic ID (`uuid5` of URL + chunk index) and metadata: `source_url`, `chunk_index`, `doc_id` and `version`. There is no per-user access control: every indexed chunk is visible to anyone who can log in.
+- Answer generation uses a fixed system prompt and wraps each retrieved chunk in `<document id="N">` tags. Documents are treated as data, not instructions (prompt-injection mitigation), and answers cite sources as `[document N]`.
 - Each ingest run drops and recreates the Qdrant collection, sizing it to the embedding model's vector dimension (auto-detected), so switching embedding models just works.
 - Run `python app/check.py` to verify the Qdrant collection has both dense and sparse vectors configured correctly.
 - `@st.cache_resource` ensures the agent graph is built once per Streamlit session.

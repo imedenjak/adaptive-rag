@@ -4,7 +4,9 @@ version = "0.1.0"
 dependencies = [
     "streamlit",
     "langchain",
-    "langchain-community",
+    # ragas==0.4.3 hard-imports langchain_community.chat_models.vertexai, which
+    # was removed in langchain-community 0.4.2 — pin below that until ragas fixes it.
+    "langchain-community<0.4.2",
     "langchain-openai",
     "langchain-qdrant",
     "langchain-text-splitters",
@@ -22,6 +24,10 @@ dependencies = [
     "psycopg2-binary>=2.9.11",
     "langchain-ollama>=1.1.0",
 ]
+
+[project.optional-dependencies]
+# Remote debugging only (docker-compose.debug.yml builds the image with this extra).
+debug = ["debugpy>=1.8.21"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

@@ -5,16 +5,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+# load_dotenv() must run before importing app.config (and anything that pulls
+# it in, like app.agent) since config.py reads env vars at import time.
+# ruff: noqa: E402
+from dotenv import load_dotenv
+
+load_dotenv()
+
 import streamlit as st
 import structlog
-from dotenv import load_dotenv
 
 from app.chat_history import load_history, save_message
 from app.logging_config import configure_logging
 from app.agent import build_graph
 from app.config import APP_PASSWORD
 
-load_dotenv()
 configure_logging()
 
 logger = structlog.get_logger(__name__)

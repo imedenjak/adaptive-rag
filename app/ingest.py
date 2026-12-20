@@ -12,6 +12,7 @@ Usage:
 # ruff: noqa: E402
 
 import argparse
+import uuid
 
 from dotenv import load_dotenv
 
@@ -115,7 +116,18 @@ def ingest(urls: list[str]) -> None:
         chunks = splitter.split_documents(docs)
         logger.info("ingest.split", url=url, chunk_count=len(chunks))
 
-        vectorstore.add_documents(chunks)
+        for i, chunk in enumerate(chunks):
+            stable_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{url}_v1_{i}"))
+            chunk.metadata.update(
+                {
+                    "version": "v1",
+                    "source_url": url,
+                    "chunk_index": i,
+                    "doc_id": stable_id,
+                }
+            )
+
+        vectorstore.add_documents(chunks, ids=[c.metadata["doc_id"] for c in chunks])
         logger.info("ingest.indexed", url=url, chunk_count=len(chunks))
         total_chunks += len(chunks)
 

@@ -1,0 +1,25 @@
+# Usage: docker compose -f docker-compose.yml -f docker-compose.debug.yml up --build -d
+services:
+  app:
+    build:
+      args:
+        EXTRAS: "[debug]"
+    ports:
+      - "5678:5678" # debugpy
+    # --wait-for-client blocks Streamlit from starting until VS Code attaches,
+    # so breakpoints in module-level code (e.g. build_graph()) aren't missed.
+    command:
+      [
+        "python",
+        "-m",
+        "debugpy",
+        "--listen",
+        "0.0.0.0:5678",
+        "--wait-for-client",
+        "-m",
+        "streamlit",
+        "run",
+        "app/streamlit_app.py",
+        "--server.port=8501",
+        "--server.address=0.0.0.0",
+      ]
